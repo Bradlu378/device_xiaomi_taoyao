@@ -26,3 +26,47 @@ The Xiaomi 12 lite (codenamed _"taoyao"_) is a high-end smartphone from Xiaomi. 
 ![Xiaomi 12 lite](https://fdn2.gsmarena.com/vv/pics/xiaomi/xiaomi-12-lite-05.jpg)
 
 Copyright (C) 2025 LineageOS
+
+## Building crDroid with the Meddax 6.12 kernel
+
+This branch uses the Meddax v0.32 source and builds without SukiSU. In
+your existing local manifest, point the taoyao device project at this branch
+and add the kernel project below under `<manifest>`. Remove any old kernel
+entry at `kernel/xiaomi/taoyao` if it is only used for the previous 5.4 build.
+
+```xml
+<remote name="taoyao-612" fetch="ssh://git@github.com/" />
+<project path="kernel/xiaomi/taoyao-6.12" name="Meddax/taoyao-kernel-6.12"
+         remote="taoyao-612" revision="refs/tags/v0.32" />
+```
+
+Set the device project's revision to `cnb-6.12` in your local manifest.
+
+The device configuration uses crDroid's Clang r563880c and kernel host
+headers and libraries. It also needs Rust 1.82.0 with its standard library
+sources, bindgen 0.69.5, and host pahole 1.26 or newer. From the Android
+source root, install the kernel-specific Rust tools:
+
+```sh
+rustup toolchain install 1.82.0 --profile minimal --component rust-src
+tools="$PWD/prebuilts/kernel-taoyao-6.12/linux-x86"
+cargo install --locked --root "$tools" bindgen-cli --version 0.69.5
+ln -s "$(rustup run 1.82.0 rustc --print sysroot)/bin/rustc" "$tools/bin/rustc"
+```
+
+Set `TAOYAO_KERNEL_TOOLS` or `TAOYAO_KERNEL_PAHOLE` before the build to
+use different installation paths. Use a fresh `OUT_DIR` when switching
+from 5.4 so its staged modules cannot leak into the new images.
+
+```sh
+repo sync -c device/xiaomi/taoyao kernel/xiaomi/taoyao-6.12
+export OUT_DIR=out-taoyao-612
+source build/envsetup.sh
+lunch lineage_taoyao-cp2a-userdebug
+m bootimage vendorbootimage dtboimage
+```
+
+Install matching boot, vendor_boot and dtbo images together. The 6.12
+kernel uses the port's own DTB, DTBO and early modules. This branch sets the
+IPA ABI to native AOSP and keeps the stock yupikidp audio FE numbering
+used by the taoyao vendor.

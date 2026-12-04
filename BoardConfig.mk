@@ -97,13 +97,30 @@ BOARD_KERNEL_CMDLINE += swiotlb=0
 BOARD_KERNEL_CMDLINE += pcie_ports=compat
 BOARD_KERNEL_CMDLINE += iptable_raw.raw_before_defrag=1
 BOARD_KERNEL_CMDLINE += ip6table_raw.raw_before_defrag=1
-BOARD_KERNEL_CMDLINE += androidboot.init_fatal_reboot_target=recovery
+# Match Meddax's compatibility settings for the cnB AOSP vendor.
+BOARD_KERNEL_CMDLINE += ipam.uapi_stock=0 machine_dlkm.fe_num_stock=1
+BOARD_KERNEL_CMDLINE += sysctl.kernel.firmware_config.force_sysfs_fallback=1 xiaomi.displayfeature=1
 
-# Workaround to make lineage's soong generator work
+TARGET_KERNEL_SOURCE := kernel/xiaomi/taoyao-6.12
+TARGET_KERNEL_VERSION := 6.12
 TARGET_KERNEL_CONFIG := taoyao_defconfig
-TARGET_KERNEL_SOURCE := kernel/xiaomi/taoyao
-TARGET_KERNEL_VERSION := 5.4
+TARGET_KERNEL_CONFIG_EXT := $(DEVICE_PATH)/kernel-6.12/android.config
 TARGET_KERNEL_CLANG_VERSION := r563880c
+# Use the Rust/bindgen versions tested by the Meddax workflow.
+TAOYAO_KERNEL_TOOLS ?= $(abspath prebuilts/kernel-taoyao-6.12/linux-x86)
+TAOYAO_KERNEL_PAHOLE ?= /usr/bin/pahole
+TARGET_KERNEL_ADDITIONAL_FLAGS += \
+    RUSTC=$(TAOYAO_KERNEL_TOOLS)/bin/rustc \
+    BINDGEN=$(TAOYAO_KERNEL_TOOLS)/bin/bindgen \
+    PAHOLE=$(TAOYAO_KERNEL_PAHOLE)
+
+# Boot header v3 puts this DTB in vendor_boot.
+TARGET_DTB_LIST_WILDCARD := vendor/qcom/yupik-taoyao
+BOARD_DTBO_CFG := $(DEVICE_PATH)/kernel-6.12/dtbo.cfg
+
+# Use the port's dependency ordering, including soft dependencies such as QRTR.
+BOOT_KERNEL_MODULES_FINDER := $(DEVICE_PATH)/kernel-6.12/vendor-boot-modules.py
+BOARD_VENDOR_RAMDISK_KERNEL_MODULES_LOAD := $$boot_kernel_modules_finder_output
 
 # Partitions
 BOARD_FLASH_BLOCK_SIZE := 131072
