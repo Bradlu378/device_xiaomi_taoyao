@@ -102,6 +102,8 @@ BOARD_KERNEL_CMDLINE += ipam.uapi_stock=0 machine_dlkm.fe_num_stock=1
 BOARD_KERNEL_CMDLINE += sysctl.kernel.firmware_config.force_sysfs_fallback=1 xiaomi.displayfeature=1
 
 TARGET_KERNEL_SOURCE := kernel/xiaomi/taoyao-6.12
+# Keep the vendor userspace UAPI from the 5.4 build.
+TARGET_KERNEL_HEADERS_SOURCE := kernel/xiaomi/taoyao
 TARGET_KERNEL_VERSION := 6.12
 TARGET_KERNEL_CONFIG := taoyao_defconfig
 TARGET_KERNEL_CONFIG_EXT := $(DEVICE_PATH)/kernel-6.12/android.config
