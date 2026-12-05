@@ -36,8 +36,8 @@ project at `kernel/xiaomi/taoyao` for the vendor userspace UAPI headers.
 
 ```xml
 <remote name="taoyao-612" fetch="ssh://git@github.com/" />
-<project path="kernel/xiaomi/taoyao-6.12" name="Meddax/taoyao-kernel-6.12"
-         remote="taoyao-612" revision="refs/tags/v0.32" />
+<project path="kernel/xiaomi/taoyao-6.12" name="Bradlu378/taoyao-kernel-6.12"
+         remote="taoyao-612" revision="cnb-6.12" />
 ```
 
 Set the device project's revision to `cnb-6.12` in your local manifest.
