@@ -26,3 +26,10 @@ install_symlink {
     installed_location: "firmware/wlan/qca_cld/qca6750/WCNSS_qcom_cfg.ini",
     symlink_target: "/vendor/etc/wifi/qca6750/WCNSS_qcom_cfg.ini",
 }
+
+prebuilt_root {
+    name: "taoyao_recovery_debug_props",
+    src: "configs/recovery-debug.prop",
+    filename: "build.prop",
+    recovery: true,
+}

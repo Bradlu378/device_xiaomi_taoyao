@@ -568,6 +568,11 @@ PRODUCT_PACKAGES += \
     firmware_WCNSS_qcom_cfg.ini_symlink \
     firmware_WCNSS_qcom_cfg_qca6750.ini_symlink
 
+# Enable the stock recovery ADB root path for userdebug builds.
+ifeq ($(TARGET_BUILD_VARIANT),userdebug)
+PRODUCT_PACKAGES += taoyao_recovery_debug_props
+endif
+
 # LunarisDolby
 PRODUCT_PACKAGES += \
     LunarisDolby
