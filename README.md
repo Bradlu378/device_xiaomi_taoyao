@@ -31,8 +31,8 @@ Copyright (C) 2025 LineageOS
 
 This branch uses the Meddax v0.32 source and builds without SukiSU. In
 your existing local manifest, point the taoyao device project at this branch
-and add the kernel project below under `<manifest>`. Remove any old kernel
-entry at `kernel/xiaomi/taoyao` if it is only used for the previous 5.4 build.
+and add the kernel project below under `<manifest>`. Keep the 5.4 kernel
+project at `kernel/xiaomi/taoyao` for the vendor userspace UAPI headers.
 
 ```xml
 <remote name="taoyao-612" fetch="ssh://git@github.com/" />
@@ -59,7 +59,8 @@ use different installation paths. Use a fresh `OUT_DIR` when switching
 from 5.4 so its staged modules cannot leak into the new images.
 
 ```sh
-repo sync -c device/xiaomi/taoyao kernel/xiaomi/taoyao-6.12
+repo sync -c device/xiaomi/taoyao kernel/xiaomi/taoyao kernel/xiaomi/taoyao-6.12
+git -C vendor/lineage apply ../../device/xiaomi/taoyao/kernel-6.12/patches/vendor-lineage-kernel-headers-source.patch
 export OUT_DIR=out-taoyao-612
 source build/envsetup.sh
 lunch lineage_taoyao-cp2a-userdebug

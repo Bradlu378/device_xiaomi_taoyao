@@ -1,0 +1,43 @@
+diff --git a/build/soong/Android.bp b/build/soong/Android.bp
+index 237f7aa1..abd70018 100644
+--- a/build/soong/Android.bp
++++ b/build/soong/Android.bp
+@@ -31,7 +31,7 @@ lineage_generator {
+          "    gzip -d $(genDir)/kernel-uapi-headers.tar.gz; " +
+          "    tar -xf $(genDir)/kernel-uapi-headers.tar -C $(genDir); " +
+          "else " +
+-         "    $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install; " +
++         "    $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_HEADERS_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install; " +
+          "fi; " +
+          "vendor/lineage/tools/clean_headers.sh $(KERNEL_BUILD_OUT_PREFIX)$(genDir))",
+
+@@ -45,7 +45,7 @@ lineage_generator {
+     ],
+
+     // Sources for dependency tracking
+-    dep_root: "$(TARGET_KERNEL_SOURCE)",
++    dep_root: "$(TARGET_KERNEL_HEADERS_SOURCE)",
+     dep_files: [
+         "Makefile",
+         "include/**/*",
+diff --git a/config/BoardConfigSoong.mk b/config/BoardConfigSoong.mk
+index 9b0598db..41d1dcbb 100644
+--- a/config/BoardConfigSoong.mk
++++ b/config/BoardConfigSoong.mk
+@@ -1,6 +1,8 @@
+ PATH_OVERRIDE_SOONG := $(shell echo $(TOOLS_PATH_OVERRIDE))
+
+ # Add variables that we wish to make available to soong here.
++TARGET_KERNEL_HEADERS_SOURCE ?= $(TARGET_KERNEL_SOURCE)
++
+ EXPORT_TO_SOONG := \
+     KERNEL_ARCH \
+     KERNEL_BUILD_OUT_PREFIX \
+@@ -10,6 +12,7 @@ EXPORT_TO_SOONG := \
+     KERNEL_PATH \
+     PATH_OVERRIDE_SOONG \
+     TARGET_KERNEL_CONFIG \
++    TARGET_KERNEL_HEADERS_SOURCE \
+     TARGET_KERNEL_SOURCE \
+     TARGET_KERNEL_PLATFORM_TARGET \
+     TARGET_MAX_PAGE_SIZE_SUPPORTED \
