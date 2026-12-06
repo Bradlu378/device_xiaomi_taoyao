@@ -29,21 +29,24 @@ Copyright (C) 2025 LineageOS
 
 ## Building crDroid with the Meddax 6.12 kernel
 
-This branch uses the Meddax v0.32 source and builds without SukiSU. In
-your existing local manifest, point the taoyao device project at this branch
-and add the kernel project below under `<manifest>`. Keep the 5.4 kernel
-project at `kernel/xiaomi/taoyao` for the vendor userspace UAPI headers.
+This branch uses the Meddax v0.32 source. SukiSU Nova is built as a separate
+LKM for optional root. In your existing local manifest, point the taoyao
+device project at this branch and add the 6.12 kernel under `<manifest>`.
+Add the Nova project if you want to produce the optional LKM. Keep the 5.4
+kernel project at `kernel/xiaomi/taoyao` for the vendor userspace UAPI headers.
 
 ```xml
 <remote name="taoyao-612" fetch="ssh://git@github.com/" />
 <project path="kernel/xiaomi/taoyao-6.12" name="Bradlu378/taoyao-kernel-6.12"
          remote="taoyao-612" revision="cnb-6.12" />
+<project path="kernel/xiaomi/taoyao-nova" name="SukiSU-Nova/SukiSU-Nova"
+         remote="taoyao-612" revision="1439545f12bffe0263690ba862139b70ee5f20cf"
+         clone-depth="1" />
 ```
 
 Set the device project's revision to `cnb-6.12` in your local manifest.
 
-The device configuration uses crDroid's Clang r563880c and kernel host
-headers and libraries. It also needs Rust 1.82.0 with its standard library
+The kernel build needs Rust 1.82.0 with its standard library
 sources, bindgen 0.69.5, and host pahole 1.26 or newer. From the Android
 source root, install the kernel-specific Rust tools:
 
@@ -71,3 +74,8 @@ Install matching boot, vendor_boot and dtbo images together. The 6.12
 kernel uses the port's own DTB, DTBO and early modules. This branch sets the
 IPA ABI to native AOSP and keeps the stock yupikidp audio FE numbering
 used by the taoyao vendor.
+
+A full build also produces `nova/kernelsu.ko` under the taoyao product
+output directory when the optional Nova project is present. Sync it with
+`repo sync -c kernel/xiaomi/taoyao-nova`. Use `m nova_lkm` to build just the
+artifact for optional boot image patching.
