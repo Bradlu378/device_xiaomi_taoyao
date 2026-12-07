@@ -9,9 +9,12 @@
 #include <android-base/logging.h>
 #include <android-base/unique_fd.h>
 
+#include <cerrno>
+#include <chrono>
 #include <fcntl.h>
 #include <poll.h>
-#include <fstream>
+#include <sys/eventfd.h>
+#include <unistd.h>
 #include <mutex>
 #include <thread>
 #include <sys/ioctl.h>
@@ -43,39 +46,8 @@
 
 using ::aidl::android::hardware::biometrics::fingerprint::AcquiredInfo;
 
-template <typename T>
-static bool set(const std::string& path, const T& value) {
-    std::ofstream file(path);
-    if (!file.is_open()) {
-        LOG(WARNING) << "sysfs open failed: " << path;
-        return false;
-    }
-    file << value;
-    if (!file) {
-        LOG(WARNING) << "sysfs write failed: " << path;
-        return false;
-    }
-    return true;
-}
-
-static bool readBool(int fd) {
-    char c;
-    int rc;
-
-    rc = lseek(fd, 0, SEEK_SET);
-    if (rc) {
-        LOG(ERROR) << "failed to seek fd, err: " << rc;
-        return false;
-    }
-
-    rc = read(fd, &c, sizeof(char));
-    if (rc != 1) {
-        LOG(ERROR) << "failed to read bool from fd, err: " << rc;
-        return false;
-    }
-
-    return c != '0';
-}
+// The display reports illumination and icon readiness as bits 0 and 1.
+static constexpr uint32_t kFodReadyMask = 0x3;
 
 struct disp_base displayBasePrimary = {
     .flag = 0,
@@ -92,37 +64,37 @@ class XiaomiUdfpsHandler : public UdfpsHandler {
         int bufAod[MAX_BUF_SIZE] = {MI_DISP_PRIMARY, Touch_Aod_Enable, FOD_STATUS_ON};
         ioctl(touch_fd_.get(), TOUCH_IOC_SET_CUR_VALUE, &bufAod);
 
-        // Thread to notify fingeprint hwmodule about fod presses
-        std::thread([this]() {
-            int fd = open(FOD_PRESS_STATUS_PATH, O_RDONLY);
-            if (fd < 0) {
-                LOG(ERROR) << "failed to open " << FOD_PRESS_STATUS_PATH << " , err: " << fd;
-                return;
-            }
+        press_fd_.reset(open(FOD_PRESS_STATUS_PATH, O_RDONLY | O_CLOEXEC));
+        event_fd_.reset(open(DISP_FEATURE_PATH, O_RDONLY | O_NONBLOCK | O_CLOEXEC));
+        stop_fd_.reset(eventfd(0, EFD_CLOEXEC));
 
-            struct pollfd fodPressStatusPoll = {
-                .fd = fd,
-                .events = POLLERR | POLLPRI,
-                .revents = 0,
-            };
+        struct disp_event_req request = {.base = displayBasePrimary, .type = MI_DISP_EVENT_FOD};
+        if (!event_fd_.ok() || ioctl(event_fd_.get(), MI_DISP_IOCTL_REGISTER_EVENT, &request) < 0) {
+            PLOG(ERROR) << "Cannot subscribe to FOD display events";
+            event_fd_.reset();
+        }
+        if (!press_fd_.ok() || !stop_fd_.ok()) {
+            LOG(ERROR) << "Cannot monitor FOD press status";
+            return;
+        }
 
-            while (true) {
-                int rc = poll(&fodPressStatusPoll, 1, -1);
-                if (rc < 0) {
-                    LOG(ERROR) << "failed to poll " << FOD_PRESS_STATUS_PATH << ", err: " << rc;
-                    continue;
-                }
+        // Reading once arms sysfs poll without reporting a synthetic edge.
+        isTouchPressed();
+        event_thread_ = std::thread([this]() { watchFodEvents(); });
+    }
 
-                bool pressed = readBool(fd);
-                mDevice->extCmd(mDevice, COMMAND_FOD_PRESS_STATUS,
-                                pressed ? PARAM_FOD_PRESSED : PARAM_FOD_RELEASED);
-            }
-        }).detach();
+    ~XiaomiUdfpsHandler() {
+        if (event_thread_.joinable()) {
+            const uint64_t stop = 1;
+            TEMP_FAILURE_RETRY(write(stop_fd_.get(), &stop, sizeof(stop)));
+            event_thread_.join();
+        }
     }
 
     void onFingerDown(uint32_t /*x*/, uint32_t /*y*/, float /*minor*/, float /*major*/) {
         LOG(INFO) << __func__;
-        if(mAuthSuccess) return;
+        std::lock_guard lock(fod_mutex_);
+        if (std::chrono::steady_clock::now() < ignore_down_until_) return;
         setFingerDown(true);
     }
 
@@ -144,7 +116,7 @@ class XiaomiUdfpsHandler : public UdfpsHandler {
             case AcquiredInfo::TOO_BRIGHT:
             case AcquiredInfo::IMMOBILE:
             case AcquiredInfo::LIFT_TOO_SOON:
-            setFingerDown(false);
+                setFingerDown(false);
                 break;
             default:
                 break;
@@ -161,12 +133,9 @@ class XiaomiUdfpsHandler : public UdfpsHandler {
     }
 
     void onAuthenticationSucceeded() {
-        mAuthSuccess = true;
+        std::lock_guard lock(fod_mutex_);
+        ignore_down_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
         setFingerDown(false);
-        std::thread([this]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
-            mAuthSuccess = false;
-        }).detach();
     }
 
     void onAuthenticationFailed() { setFingerDown(false); }
@@ -178,10 +147,83 @@ class XiaomiUdfpsHandler : public UdfpsHandler {
 
   private:
     fingerprint_device_t* mDevice;
-    bool mAuthSuccess = false;
+    std::recursive_mutex fod_mutex_;
+    std::chrono::steady_clock::time_point ignore_down_until_{};
+    bool finger_down_ = false;
+    bool display_ready_ = false;
+    bool scan_started_ = false;
 
     android::base::unique_fd touch_fd_;
     android::base::unique_fd disp_fd_;
+    android::base::unique_fd press_fd_;
+    android::base::unique_fd event_fd_;
+    android::base::unique_fd stop_fd_;
+    std::thread event_thread_;
+
+    bool isTouchPressed() const {
+        char value;
+        return TEMP_FAILURE_RETRY(pread(press_fd_.get(), &value, sizeof(value), 0)) == 1 &&
+               value == '1';
+    }
+
+    void maybeStartScan() {
+        if (!finger_down_ || !display_ready_ || scan_started_ || !isTouchPressed()) return;
+
+        scan_started_ = true;
+        LOG(INFO) << "FOD display ready, starting scan";
+        mDevice->extCmd(mDevice, COMMAND_NIT, PARAM_NIT_FOD);
+    }
+
+    void readDisplayEvents() {
+        // Only MI_DISP_EVENT_FOD is registered. Each event carries one u32.
+        struct {
+            struct disp_event header;
+            uint32_t value;
+        } event;
+        while (true) {
+            const ssize_t size = TEMP_FAILURE_RETRY(read(event_fd_.get(), &event, sizeof(event)));
+            if (size < 0 && errno == EAGAIN) return;
+            if (size != static_cast<ssize_t>(sizeof(event)) || event.header.length != sizeof(event)) {
+                if (size < 0) PLOG(ERROR) << "Cannot read FOD display event";
+                else if (size != 0) LOG(ERROR) << "Invalid FOD display event size " << size;
+                return;
+            }
+            if (event.header.disp_id != MI_DISP_PRIMARY ||
+                event.header.type != MI_DISP_EVENT_FOD) continue;
+
+            display_ready_ = (event.value & kFodReadyMask) == kFodReadyMask && isTouchPressed();
+        }
+    }
+
+    void watchFodEvents() {
+        struct pollfd fds[] = {
+            {.fd = stop_fd_.get(), .events = POLLIN, .revents = 0},
+            {.fd = press_fd_.get(), .events = POLLPRI | POLLERR, .revents = 0},
+            {.fd = event_fd_.get(), .events = POLLIN, .revents = 0},
+        };
+        while (true) {
+            if (TEMP_FAILURE_RETRY(poll(fds, 3, -1)) < 0) {
+                PLOG(ERROR) << "Cannot poll FOD events";
+                return;
+            }
+            if (fds[0].revents) return;
+
+            std::lock_guard lock(fod_mutex_);
+            if (fds[1].revents & (POLLPRI | POLLERR)) {
+                const bool pressed = isTouchPressed();
+                if (!pressed) setFingerDown(false);
+                mDevice->extCmd(mDevice, COMMAND_FOD_PRESS_STATUS,
+                                pressed ? PARAM_FOD_PRESSED : PARAM_FOD_RELEASED);
+            }
+            if (fds[2].revents & POLLIN) readDisplayEvents();
+            if (fds[2].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                LOG(ERROR) << "FOD display event stream closed";
+                fds[2].fd = -1;
+                display_ready_ = false;
+            }
+            maybeStartScan();
+        }
+    }
 
     void setFodStatus(int value) {
         int buf[MAX_BUF_SIZE] = {MI_DISP_PRIMARY, Touch_Fod_Enable, value};
@@ -189,17 +231,28 @@ class XiaomiUdfpsHandler : public UdfpsHandler {
     }
 
     void setFingerDown(bool pressed) {
-        mDevice->extCmd(mDevice, COMMAND_NIT, pressed ? PARAM_NIT_FOD : PARAM_NIT_NONE);
-
-        int buf[MAX_BUF_SIZE] = {MI_DISP_PRIMARY, Touch_Fod_Enable, pressed ? FOD_STATUS_ON : FOD_STATUS_OFF};
-        ioctl(touch_fd_.get(), TOUCH_IOC_SET_CUR_VALUE, &buf);
+        std::lock_guard lock(fod_mutex_);
+        if (!pressed) {
+            finger_down_ = false;
+            display_ready_ = false;
+            const bool was_scanning = scan_started_;
+            scan_started_ = false;
+            if (was_scanning) mDevice->extCmd(mDevice, COMMAND_NIT, PARAM_NIT_NONE);
+        } else {
+            if (finger_down_) return;
+            finger_down_ = true;
+        }
+        setFodStatus(pressed ? FOD_STATUS_ON : FOD_STATUS_OFF);
 
         struct disp_feature_req req = {
             .base = displayBasePrimary,
             .feature_id = DISP_FEATURE_LOCAL_HBM,
             .feature_val = pressed ? LOCAL_HBM_NORMAL_WHITE_1000NIT : LOCAL_HBM_OFF_TO_NORMAL,
         };
-        ioctl(disp_fd_.get(), MI_DISP_IOCTL_SET_FEATURE, &req);
+        if (ioctl(disp_fd_.get(), MI_DISP_IOCTL_SET_FEATURE, &req) < 0) {
+            PLOG(WARNING) << "Cannot set FOD illumination: " << pressed;
+        }
+        if (pressed) maybeStartScan();
     }
 };
 
