@@ -12,6 +12,7 @@ if [[ ! -f "$nova_source/kernel/Kbuild" || ! -d "$nova_source/uapi" ]]; then
     echo "Missing SukiSU Nova sources. Sync kernel/xiaomi/taoyao-nova as described in the taoyao README." >&2
     exit 1
 fi
+nova_commit=$(git -C "$nova_source" rev-parse --short=8 HEAD)
 
 mkdir -p "$(dirname "$output")"
 stage=$(mktemp -d "$(dirname "$output")/.nova-build.XXXXXX")
@@ -30,7 +31,7 @@ fi
 # Keep modpost diagnostics visible and require all strong symbols in vmlinux.
 "$kernel_make" -C "$kernel_out" ARCH=arm64 LLVM=1 M="$stage/kernel" PAHOLE="$pahole" \
     CONFIG_KSU=m CONFIG_KPM=n KBUILD_MODPOST_WARN=1 \
-    KSU_VERSION=35138 KSU_VERSION_FULL=v3.0.0-1439545f@release CURL_BIN=false \
+    KSU_VERSION=35138 KSU_VERSION_FULL=taoyao-${nova_commit}@main CURL_BIN=false \
     -j6 modules
 export LC_ALL=C
 llvm-nm --undefined-only "$stage/kernel/kernelsu.ko" |

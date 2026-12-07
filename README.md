@@ -40,7 +40,7 @@ kernel project at `kernel/xiaomi/taoyao` for the vendor userspace UAPI headers.
 <project path="kernel/xiaomi/taoyao-6.12" name="Bradlu378/taoyao-kernel-6.12"
          remote="taoyao-612" revision="cnb-6.12" />
 <project path="kernel/xiaomi/taoyao-nova" name="SukiSU-Nova/SukiSU-Nova"
-         remote="taoyao-612" revision="1439545f12bffe0263690ba862139b70ee5f20cf"
+         remote="taoyao-612" revision="refs/heads/main"
          clone-depth="1" />
 ```
 
@@ -77,5 +77,24 @@ used by the taoyao vendor.
 
 A full build also produces `nova/kernelsu.ko` under the taoyao product
 output directory when the optional Nova project is present. Sync it with
-`repo sync -c kernel/xiaomi/taoyao-nova`. Use `m nova_lkm` to build just the
+`repo sync -c kernel/xiaomi/taoyao-nova` to update to the current Nova
+`main` commit. Use `m nova_lkm` to build just the
 artifact for optional boot image patching.
+
+For the optional built-in Nova and SUSFS variant, add this project as well:
+
+```xml
+<project path="kernel/xiaomi/taoyao-nova-builtin" name="SukiSU-Nova/SukiSU-Nova"
+         remote="taoyao-612" revision="refs/heads/builtin" clone-depth="1" />
+```
+
+Sync `kernel/xiaomi/taoyao-nova-builtin`. Place the `kernel_patches` directory
+from susfs4ksu commit `9b0b13f069673b9b07b713a5c66977de4d62b175` at
+`prebuilts/kernel-taoyao-6.12/susfs4ksu`, and the Meddax taoyao v0.32
+AnyKernel archive at `prebuilts/kernel-taoyao-6.12/taoyao-anykernel.zip`.
+
+With these inputs present, `m bacon` builds the optional variant as well.
+`m nova_builtin` builds it separately. The output is
+`nova/AnyKernel3-taoyao-Nova-SUSFS.zip` and `nova/boot-nova-susfs.img` under
+the product output directory. Use the ZIP for installation so the kernel
+is installed with its matching DTB, DTBO and early modules.
