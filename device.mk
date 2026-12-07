@@ -381,6 +381,7 @@ PRODUCT_PACKAGES += \
     SettingsOverlayTaoyao \
     SystemUIOverlayTaoyao \
     WifiOverlayTaoyao \
+    DeviceAsWebcam \
     DeviceAsWebcamOverlayTaoyao
 
 PRODUCT_PACKAGES += \
