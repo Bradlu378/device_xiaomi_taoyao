@@ -32,8 +32,11 @@ Copyright (C) 2025 LineageOS
 This branch uses the Meddax v0.32 source. SukiSU Nova is built as a separate
 LKM for optional root. In your existing local manifest, point the taoyao
 device project at this branch and add the 6.12 kernel under `<manifest>`.
-Add the Nova project if you want to produce the optional LKM. Keep the 5.4
-kernel project at `kernel/xiaomi/taoyao` for the vendor userspace UAPI headers.
+Add the Nova project if you want to produce the optional LKM. The vendor
+UAPI snapshot in `kernel-6.12/vendor-uapi-5.4.tar.gz` was exported from
+taoyao Linux 5.4 at `8d24f25743a0809aced799eca3d8d80e795d024b` using
+`make ARCH=arm64 headers_install`. The Soong patch below unpacks and cleans
+these headers. The 5.4 kernel project can be omitted from the manifest.
 
 ```xml
 <remote name="taoyao-612" fetch="ssh://git@github.com/" />
@@ -62,7 +65,7 @@ use different installation paths. Use a fresh `OUT_DIR` when switching
 from 5.4 so its staged modules cannot leak into the new images.
 
 ```sh
-repo sync -c device/xiaomi/taoyao kernel/xiaomi/taoyao kernel/xiaomi/taoyao-6.12
+repo sync -c device/xiaomi/taoyao kernel/xiaomi/taoyao-6.12
 git -C vendor/lineage apply ../../device/xiaomi/taoyao/kernel-6.12/patches/vendor-lineage-kernel-headers-source.patch
 export OUT_DIR=out-taoyao-612
 source build/envsetup.sh

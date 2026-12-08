@@ -1,32 +1,41 @@
 diff --git a/build/soong/Android.bp b/build/soong/Android.bp
-index 237f7aa1..abd70018 100644
+index 237f7aa1..f3e5204d 100644
 --- a/build/soong/Android.bp
 +++ b/build/soong/Android.bp
-@@ -31,7 +31,7 @@ lineage_generator {
+@@ -30,8 +30,10 @@ lineage_generator {
+          "    popd; " +
           "    gzip -d $(genDir)/kernel-uapi-headers.tar.gz; " +
           "    tar -xf $(genDir)/kernel-uapi-headers.tar -C $(genDir); " +
++         "elif [ -f $(TARGET_KERNEL_HEADERS_SOURCE)/vendor-uapi-5.4.tar.gz ]; then " +
++         "    mkdir -p $(genDir) && gzip -d < $(TARGET_KERNEL_HEADERS_SOURCE)/vendor-uapi-5.4.tar.gz | tar -x -C $(genDir); " +
           "else " +
 -         "    $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install; " +
 +         "    $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_HEADERS_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install; " +
           "fi; " +
           "vendor/lineage/tools/clean_headers.sh $(KERNEL_BUILD_OUT_PREFIX)$(genDir))",
-
-@@ -45,7 +45,7 @@ lineage_generator {
+ 
+@@ -45,12 +47,13 @@ lineage_generator {
      ],
-
+ 
      // Sources for dependency tracking
 -    dep_root: "$(TARGET_KERNEL_SOURCE)",
 +    dep_root: "$(TARGET_KERNEL_HEADERS_SOURCE)",
      dep_files: [
          "Makefile",
          "include/**/*",
+         "arch/$(KERNEL_ARCH)/include/**/*",
+         "techpack/audio/include/**/*",
++        "vendor-uapi-5.4.tar.gz",
+     ],
+ 
+     tool_files: [":clean_headers.sh"],
 diff --git a/config/BoardConfigSoong.mk b/config/BoardConfigSoong.mk
 index 9b0598db..41d1dcbb 100644
 --- a/config/BoardConfigSoong.mk
 +++ b/config/BoardConfigSoong.mk
 @@ -1,6 +1,8 @@
  PATH_OVERRIDE_SOONG := $(shell echo $(TOOLS_PATH_OVERRIDE))
-
+ 
  # Add variables that we wish to make available to soong here.
 +TARGET_KERNEL_HEADERS_SOURCE ?= $(TARGET_KERNEL_SOURCE)
 +
