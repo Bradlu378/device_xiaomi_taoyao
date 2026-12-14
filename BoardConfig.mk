@@ -102,8 +102,6 @@ BOARD_KERNEL_CMDLINE += ipam.uapi_stock=0 machine_dlkm.fe_num_stock=1
 BOARD_KERNEL_CMDLINE += sysctl.kernel.firmware_config.force_sysfs_fallback=1 xiaomi.displayfeature=1
 
 TARGET_KERNEL_SOURCE := kernel/xiaomi/taoyao-6.12
-# Keep the verified 5.4 vendor UAPI snapshot in the device tree.
-TARGET_KERNEL_HEADERS_SOURCE := $(DEVICE_PATH)/kernel-6.12
 TARGET_KERNEL_VERSION := 6.12
 TARGET_KERNEL_CONFIG := taoyao_defconfig
 TARGET_KERNEL_CONFIG_EXT := $(DEVICE_PATH)/kernel-6.12/android.config
@@ -112,6 +110,7 @@ TARGET_KERNEL_CLANG_VERSION := r563880c
 TAOYAO_KERNEL_TOOLS ?= $(abspath prebuilts/kernel-taoyao-6.12/linux-x86)
 TAOYAO_KERNEL_PAHOLE ?= /usr/bin/pahole
 TARGET_KERNEL_ADDITIONAL_FLAGS += \
+    TAOYAO_VENDOR_UAPI=1 \
     RUSTC=$(TAOYAO_KERNEL_TOOLS)/bin/rustc \
     BINDGEN=$(TAOYAO_KERNEL_TOOLS)/bin/bindgen \
     PAHOLE=$(TAOYAO_KERNEL_PAHOLE)
